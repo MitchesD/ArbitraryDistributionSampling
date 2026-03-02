@@ -135,7 +135,7 @@ void StaticVector<T, N>::prepare(std::vector<T> const& values)
 template<typename T, std::size_t N>
 T StaticVector<T, N>::sample(Float r1)
 {
-    uint32_t r1i = r1 * (samples);
+    uint32_t r1i = std::min(static_cast<uint32_t>(r1 * samples), static_cast<uint32_t>(N - 1));
     auto class_array = this->GetAlignedData(r1i);
 
     // if vector has just one item, return in O(1), otherwise continue with O(N)
@@ -157,7 +157,7 @@ T StaticVector<T, N>::sample(Float r1)
     }
 
     // should never happen
-    return class_array.head->data; // TODO: fix this case
+    return class_array.head->data;
 }
 
 template<typename T>

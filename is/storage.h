@@ -73,7 +73,7 @@ public:
 
     [[nodiscard]] bool HasOneItem() const
     {
-        return head == tail;
+        return head == tail && head != nullptr;
     }
 
     // _T_ has to be convertible to float

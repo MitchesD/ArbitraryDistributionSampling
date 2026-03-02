@@ -144,6 +144,7 @@ public:
 
     std::vector<BufferUnit> const& getChain() { return chain; }
     void setChain(std::vector<BufferUnit> ch) { chain = std::move(ch); }
+    void clearChain() { chain.clear(); }
 
 protected:
     std::vector<BufferUnit> chain;
@@ -397,6 +398,8 @@ BufferUnit constexpr bitMask = BufferUnit(~(boxMask << strideBits));
 BufferUnit constexpr idBitMask = BufferUnit(boxMask << strideBits);
 
 /**
+ * CLRS variant
+ *
  * This class implements the RS buffer with grid partitioning.
  * @tparam TDistribution
  * @tparam TGenerator
@@ -598,6 +601,8 @@ private:
 };
 
 /**
+ * DLRS variant
+ *
  * @brief This class implements RS buffer with grid partitioning and PAV algorithm for grid node sampling.
  * @tparam TDistribution
  * @tparam TGenerator XorShift generator is NOT supported by this method
@@ -786,7 +791,7 @@ private:
 
             auto grid_pair = grid->sampleNode(left);
             auto node = grid_pair.second;
-            stats[node.id]++;
+            ++stats[node.id];
 
             // 3b. sample value in range, reject or accept, remember current skip step in grid node
             return std::make_tuple(distribution->domainSample(right, grid_pair.first), node.localMax);
@@ -801,7 +806,7 @@ private:
             auto grid_pair = grid->sampleNode(left);
             auto node = grid_pair.second;
 
-            stats[node.id]++;
+            ++stats[node.id];
 
             // 3b. sample value in range, reject or accept, remember current skip step in grid node
             return std::make_tuple(distribution->domainSample(glm::vec2(right, bottom * INV_UINT63_MAX),

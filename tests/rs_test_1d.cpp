@@ -145,11 +145,11 @@ int main(int argc, char** argv)
 
     data.output = "data/test-" + testName + "-gumbel-{}-{}.data";
     data.nodeCount = 25;
-    test_distribution<FastLCG, GumbelDistribution, IGumbelDistribution>(data,1.5f, 3.0f, -20, 50);
+    test_distribution<FastLCG, GumbelDistribution, IGumbelDistribution>(data, 1.5f, 3.0f, -20, 50);
 
     data.output = "data/test-" + testName + "-logistic-{}-{}.data";
     data.nodeCount = 25;
-    test_distribution<FastLCG, LogisticDistribution, ILogisticDistribution>(data,2.0f, 1.0f, -10, 20);
+    test_distribution<FastLCG, LogisticDistribution, ILogisticDistribution>(data, 2.0f, 1.0f, -10, 20);
 
     data.output = "data/test-" + testName + "-exponential-{}-{}.data";
     data.nodeCount = 10;

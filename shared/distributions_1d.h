@@ -63,6 +63,11 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
+    Float sample(AbstractImportanceBuffer<INormalDistribution, TGenerator, Float>* buffer, TGenerator* gen)
+    {
+        return buffer->sample1D(seq_id, gen, x_range, x_min);
+    }
+
 public:
     uint32_t seq_id;
 };
@@ -172,6 +177,11 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
+    Float sample(AbstractImportanceBuffer<IGumbelDistribution, TGenerator, Float>* buffer, TGenerator* gen)
+    {
+        return buffer->sample1D(seq_id, gen, x_range, x_min);
+    }
+
 public:
     uint32_t seq_id;
 };
@@ -233,7 +243,7 @@ public:
         return f(0.0f);
     }
 
-private:
+protected:
     Float lambda;
 };
 
@@ -247,6 +257,27 @@ public:
     Float sample(AbstractImportanceBuffer<ExponentialDistribution, TGenerator, Float>* buffer, TGenerator* gen)
     {
         return buffer->sample1D(seq_id, gen, x_range, x_min);
+    }
+
+    Float sampleInverseTransform(TGenerator* gen)
+    {
+        return -std::log(1.0f - gen->next1D()) / this->lambda;
+    }
+
+    Float sampleSlice(TGenerator* gen)
+    {
+        static Float x = 0.0f;
+        // generate 'y' sample using 'x'
+        std::uniform_real_distribution<float> d(0.0f, this->f(x));
+        Float y = d(gen);
+
+        // now we have sliced function on 'y' coordinate
+        Float alpha = -std::log(y / this->lambda) / this->lambda; // todo: verify
+
+        // sample from the slice
+        std::uniform_real_distribution<Float> slice_distribution(0.0f, alpha);
+        x = slice_distribution(gen);
+        return x;
     }
 
 public:
@@ -298,6 +329,11 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
+    Float sample(AbstractImportanceBuffer<IWeibullDistribution, TGenerator, Float>* buffer, TGenerator* gen)
+    {
+        return buffer->sample1D(seq_id, gen, x_range, x_min);
+    }
+
 public:
     uint32_t seq_id;
 };
@@ -332,6 +368,11 @@ public:
         : CauchyDistribution(x0_, gamma_, x_min_, x_max_), seq_id(0) { }
 
     Float sample(AbstractImportanceBuffer<CauchyDistribution, TGenerator, Float>* buffer, TGenerator* gen)
+    {
+        return buffer->sample1D(seq_id, gen, x_range, x_min);
+    }
+
+    Float sample(AbstractImportanceBuffer<ICauchyDistribution, TGenerator, Float>* buffer, TGenerator* gen)
     {
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }

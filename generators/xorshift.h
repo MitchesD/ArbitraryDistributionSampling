@@ -20,6 +20,7 @@
 #include <shared/config.h>
 #include <glm/glm.hpp>
 #include <NTL/GF2X.h>
+#include <array>
 
 #define INV_UNSIGNED_RAND_MAX 2.32831e-10f
 

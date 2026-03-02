@@ -166,10 +166,10 @@ public:
 class Distribution2D : public Distribution
 {
 public:
-    Distribution2D(glm::vec2 min_, glm::vec2 max_) : min(min_), max(max_)
+    Distribution2D(glm::vec2 min_, glm::vec2 max_) : min(min_), maxDomain(max_)
     {
-        Float const xRange = max.x - min.x;
-        Float const yRange = max.y - min.y;
+        Float const xRange = maxDomain.x - min.x;
+        Float const yRange = maxDomain.y - min.y;
 
         xyRange = { xRange, yRange };
     }
@@ -204,12 +204,12 @@ public:
     }
 
     glm::vec2 getMin() const { return min; }
-    glm::vec2 getMax() const { return max; }
+    glm::vec2 getMax() const { return maxDomain; }
     glm::vec2 getRange() const { return xyRange; }
 
 protected:
     glm::vec2 min;
-    glm::vec2 max;
+    glm::vec2 maxDomain;
     glm::vec2 xyRange;
 };
 

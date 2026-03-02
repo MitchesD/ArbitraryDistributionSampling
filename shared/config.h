@@ -18,6 +18,7 @@
 #define IMPORTANCE_CONFIG_H__
 
 #include <iostream>
+#include <cstdint>
 
 namespace Importance
 {

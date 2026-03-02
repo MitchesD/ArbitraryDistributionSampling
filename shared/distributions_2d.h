@@ -19,6 +19,10 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <shared/stb_image.h>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <shared/stb_image_write.h>
+
 #include <shared/distribution.h>
 #include <is/ibuffer.h>
 
@@ -219,11 +223,28 @@ private:
 class EnvironmentMap : public Distribution2D
 {
 public:
-    EnvironmentMap(std::string const& file_, glm::vec2 min, glm::vec2 max) : Distribution2D(min, max),
+    EnvironmentMap(std::string const& file_, glm::vec2 min, glm::vec2 max, bool hdr = false) : Distribution2D(min, max),
                                                                              width(0), height(0)
     {
-        load(file_);
+        if (hdr)
+            loadHDR(file_);
+        else
+            load(file_);
+
+        maxIntensity = std::ranges::max(pixels);
     }
+
+    EnvironmentMap(std::vector<Float> const& pixels_, int width_, int height_, glm::vec2 min_, glm::vec2 max_)
+        : Distribution2D(min_, max_), pixels(pixels_), width(width_), height(height_)
+    {
+        for (auto const& p : pixels)
+            pixelsRGB.emplace_back(p, p, p);
+
+        min = glm::vec2(0, 0);
+        maxDomain = glm::vec2(width, height);
+    }
+
+    EnvironmentMap(glm::vec2 min_, glm::vec2 max_) : Distribution2D(min_, max_), width(0), height(0) { }
 
     [[nodiscard]] Float f(glm::vec2 const& x) const override
     {
@@ -233,9 +254,19 @@ public:
         return pixels[i + j * width];
     }
 
+    glm::vec3 f_rgb(glm::vec2 const& x) const
+    {
+        // round to nearest pixel
+        int i = std::min(std::max(0, int(x.x)), width - 1);
+        int j = std::min(std::max(0, int(x.y)), height - 1);
+        return pixelsRGB[i + j * width];
+    }
+
     void store(std::string const& file, std::vector<glm::vec2> const& points, std::vector<glm::vec3> const& pointsColor)
     {
         std::vector<glm::vec3> global_buffer = pixelsRGB;
+
+        constexpr int offset = 2;
 
         int c = 0;
         for (auto const& p : points)
@@ -244,39 +275,161 @@ public:
             int x = p.x;
 
             glm::vec3 color = pointsColor[c++];
-            for (int i = -2; i < 2; i++)
-                for (int j = -2; j < 2; j++)
+            for (int i = -offset; i < offset; i++)
+                for (int j = -offset; j < offset; j++)
                     setPixel(x + i, y + j, width, height, color, global_buffer);
+            //setPixel(x, y, width, height, color, global_buffer);
         }
 
-        storeBufferToPPM(file, global_buffer, 2.2f);
+        storeBufferToPNG(file, global_buffer, 2.2f);
+    }
+
+    void setDepthOfField(Float depth)
+    {
+        Float minDepth = *std::ranges::min_element(pixels);
+        // depth is normalized, so the max is always 1.0
+        Float maxDepth = 1.0f;
+        Float w = std::max(maxDepth - depth, depth - minDepth);
+        Float sigma = -std::pow(w, 2.0f) / (std::log(0.001f));
+        std::cout << "min depth: " << minDepth << ", max depth: " << maxDepth << ", fixed depth: " << depth << ", sigma: " << w << std::endl;
+        for (auto& p : pixels)
+        {
+            if (p > 1.0f)
+            {
+                p = 0.0f;
+                continue;
+            }
+            // comment this to create a normalized classic depth map
+            Float exponent = -std::pow(std::abs(depth - p), 2.0f) / (sigma );
+            p = std::exp(exponent);
+        }
+
+        pixelsRGB.clear();
+        for (auto const& p : pixels)
+            pixelsRGB.emplace_back(p, p, p);
+    }
+
+    auto getPixels() const
+    {
+        return pixels;
+    }
+
+    [[nodiscard]] float phi(double x) const
+    {
+        return 2.0 * M_PI * (x + 0.5) / width;
+    }
+
+    [[nodiscard]] float theta(double y) const
+    {
+        return M_PI * (y + 0.5) / height;
+    }
+
+    [[nodiscard]] std::tuple<float, float> phi_theta(glm::vec2 xy) const
+    {
+        return { phi(xy.x), theta(xy.y) };
+    }
+
+    double Clamp(double val, double min, double max)
+    {
+        if (val < min) {
+            val = min;
+        }
+        if (val > max) {
+            val = max;
+        }
+        return val;
+    }
+
+    double FastFMod(double x, double m)
+    {
+        return x - (m * floor(x / m));
+    }
+
+    glm::vec2 to_xy(double phi, double theta)
+    {
+        theta = Clamp(FastFMod(theta, 2.0 * M_PI), 0.0, 2.0 * M_PI);
+        if (theta > M_PI) {
+            theta = 2.0 * M_PI - theta;  // now theta is between 0 and pi
+            phi += M_PI;
+        }
+
+        phi = Clamp(FastFMod(phi, 2.0 * M_PI), 0.0, 2.0 * M_PI);
+
+        return glm::vec2(width * phi / (2.0 * M_PI), height * theta / M_PI);
+    }
+
+    Float max() const override { return maxIntensity; }
+    Float totalIntegral() const { return integral; }
+
+    Float pdf(glm::vec2 const& xy) const
+    {
+        int i = std::min(std::max(0, int(xy.x)), width - 1);
+        int j = std::min(std::max(0, int(xy.y)), height - 1);
+        Float value = pixels[i + j * width];
+        auto [phi, theta] = phi_theta(xy);
+        Float pixel_area = (2.0f * F_PI / width) * (F_PI / height);
+        Float pdf = value * std::sin(theta) / integral;
+        //std::cout << "pdf: " << pdf << std::endl;
+        return pdf;
     }
 
 private:
     void load(std::string const& file)
     {
         int channels = 0;
-        unsigned char* data = stbi_load(file.c_str(), &width, &height, &channels, 0);
+        float* data = stbi_loadf(file.c_str(), &width, &height, &channels, 3);
         if (!data)
             throw std::runtime_error("Failed to load image");
 
+        integral = 0.0f;
+
+        Float pixel_area = (2.0f * F_PI / width) * (F_PI / height);
         for (int j = 0; j < height; j++)
         {
             for (int i = 0; i < width; i++)
             {
-                Float r = data[(i + j * width) * 3 + 0] / 255.0f;
-                Float g = data[(i + j * width) * 3 + 1] / 255.0f;
-                Float b = data[(i + j * width) * 3 + 2] / 255.0f;
+                auto [phi, theta] = phi_theta(glm::vec2(i, j));
+
+                Float r = data[(i + j * width) * 3 + 0];
+                Float g = data[(i + j * width) * 3 + 1];
+                Float b = data[(i + j * width) * 3 + 2];
                 Float color = 0.2126f * r + 0.7152f * g + 0.0722f * b;
                 pixels.push_back(color);
                 pixelsRGB.emplace_back(r, g, b);
+                integral += color * pixel_area * std::sin(theta);
             }
         }
 
+        std::cout << "total integral: " << integral << std::endl;
+
         min = glm::vec2(0, 0);
-        max = glm::vec2(width, height);
+        maxDomain = glm::vec2(width, height);
+
+        // Update range
+        Float const xRange = maxDomain.x - min.x;
+        Float const yRange = maxDomain.y - min.y;
+        xyRange = { xRange, yRange };
 
         stbi_image_free(data);
+    }
+
+    void loadHDR(std::string const& file)
+    {
+        int depthChannels;
+        float* depthData = stbi_loadf(file.c_str(), &width, &height, &depthChannels, 1);
+        if (!depthData)
+            throw std::runtime_error("Failed to load HDR");
+
+        pixels = std::vector<Float>(depthData, depthData + width * height);
+        min = glm::vec2(0, 0);
+        maxDomain = glm::vec2(width, height);
+
+        // Update range
+        Float const xRange = maxDomain.x - min.x;
+        Float const yRange = maxDomain.y - min.y;
+        xyRange = { xRange, yRange };
+
+        stbi_image_free(depthData);
     }
 
     static void setPixel(int x, int y, int w, int h, glm::vec3 const& color, std::vector<glm::vec3>& buffer)
@@ -304,18 +457,42 @@ private:
         file.close();
     }
 
+    void storeBufferToPNG(std::string const& output, std::vector<glm::vec3> const& buffer, Float gamma = 1.0f) const
+    {
+        uint8_t* image_data = new uint8_t[width * height * 3];
+        for (int i = 0; i < height * width; ++i)
+        {
+           uint8_t r = uint8_t(std::pow(buffer[i].x, 1.0f / gamma) * 255.f);
+           uint8_t g = uint8_t(std::pow(buffer[i].y, 1.0f / gamma) * 255.f);
+           uint8_t b = uint8_t(std::pow(buffer[i].z, 1.0f / gamma) * 255.f);
+           image_data[3 * i] = r;
+           image_data[3 * i + 1] = g;
+           image_data[3 * i + 2] = b;
+        }
+
+        stbi_write_png(output.c_str(), width, height, 3, image_data, width * 3);
+        delete [] image_data;
+    }
+
     std::vector<Float> pixels;
     std::vector<glm::vec3> pixelsRGB;
     int width;
     int height;
+    Float maxIntensity;
+    Float integral;
 };
 
 template<class TGenerator>
 class IEnvironmentMap : public EnvironmentMap
 {
 public:
-    IEnvironmentMap(std::string const& file_, glm::vec2 min, glm::vec2 max)
-        : EnvironmentMap(file_, min, max), seq_id(0) { }
+    IEnvironmentMap(std::string const& file_, glm::vec2 min, glm::vec2 max, bool hdr = false)
+        : EnvironmentMap(file_, min, max, hdr), seq_id(0) { }
+
+    IEnvironmentMap(std::vector<Float> const& pixels_, int width_, int height_, glm::vec2 min, glm::vec2 max)
+        : EnvironmentMap(pixels_, width_, height_, min, max), seq_id(0) { }
+
+    IEnvironmentMap(glm::vec2 min_, glm::vec2 max_, uint32_t sq_) : EnvironmentMap(min_, max_), seq_id(sq_) { }
 
     glm::vec2 sample(AbstractImportanceBuffer<EnvironmentMap, TGenerator, glm::vec2>* buffer, TGenerator* gen)
     {

@@ -1,5 +1,5 @@
-CMAKE_MINIMUM_REQUIRED(VERSION 3.16)
-PROJECT(importance_distributions LANGUAGES CXX VERSION 0.1.0)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.5)
+PROJECT(importance_distributions LANGUAGES CXX CUDA VERSION 0.2.0)
 
 SET(CMAKE_DEBUG_POSTFIX "d" CACHE STRING "add a postfix, usually d on windows")
 SET(CMAKE_RELEASE_POSTFIX "" CACHE STRING "add a postfix, usually empty on windows")
@@ -24,11 +24,11 @@ if (OPENMP_FOUND)
     SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
 endif()
 
-SET(SOURCES
+set(SOURCES
     is/ivector.cpp
 )
 
-SET(HEADERS_IS
+set(HEADERS_IS
     is/grid.h
     is/ibuffer.h
     is/ivector.h
@@ -36,12 +36,12 @@ SET(HEADERS_IS
     is/storage.h
 )
 
-SET(HEADERS_GENERATORS
+set(HEADERS_GENERATORS
     generators/xorshift.h
     generators/lcg.h
 )
 
-SET(HEADERS_SHARED
+set(HEADERS_SHARED
     shared/api.h
     shared/circular_distributions.h
     shared/config.h
@@ -53,7 +53,10 @@ SET(HEADERS_SHARED
     shared/mixture_distributions.h
     shared/spherical_distributions.h
     shared/stb_image.h
+    shared/stb_image_write.h
     shared/test_setup.h
+    shared/sobol.h
+    shared/sobolseq.h
 )
 
 SET(HEADERS ${HEADERS_IS} ${HEADERS_GENERATORS} ${HEADERS_SHARED})
@@ -64,7 +67,7 @@ ADD_LIBRARY(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 IF(MSVC)
     TARGET_COMPILE_OPTIONS(${PROJECT_NAME} PRIVATE /W4 /WX)
 ELSE()
-    TARGET_COMPILE_OPTIONS(${PROJECT_NAME} PRIVATE -Wall -Wextra -pedantic -mavx2 -mavx)
+    TARGET_COMPILE_OPTIONS(${PROJECT_NAME} PRIVATE -Wall -Wextra -pedantic -mavx2 -mavx -O3)
 ENDIF()
 
 INCLUDE(GNUInstallDirs)
@@ -74,6 +77,9 @@ TARGET_INCLUDE_DIRECTORIES(${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURR
 TARGET_INCLUDE_DIRECTORIES(${PROJECT_NAME} PUBLIC $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 TARGET_LINK_LIBRARIES(${PROJECT_NAME} ${NTL_LIBRARY})
+
+ADD_SUBDIRECTORY(smallvcm)
+ADD_SUBDIRECTORY(tests)
 
 INCLUDE(GenerateExportHeader)
 GENERATE_EXPORT_HEADER(${PROJECT_NAME} EXPORT_FILE_NAME ${PROJECT_NAME}/${PROJECT_NAME}_export.h)
@@ -129,5 +135,3 @@ INSTALL(
     DESTINATION ${CONFIG_PACKAGE_LOCATION}
     COMPONENT Devel
 )
-
-ADD_SUBDIRECTORY(tests)

@@ -129,6 +129,17 @@ public:
         return std::to_string(seed);
     }
 
+    uint64_t get_state() const
+    {
+        return seed;
+    }
+
+    void set_state(uint64_t state)
+    {
+        seed = state;
+        seed_backup = state;
+    }
+
 private:
     uint64_t seed_backup;
     uint64_t seed;
