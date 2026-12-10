@@ -160,6 +160,16 @@ public:
 		return glm::vec2(value1, value2);
 	}
 
+	glm::vec3 next3D()
+	{
+		return { next1D(), next1D(), next1D() };
+	}
+
+	glm::vec4 next4D()
+	{
+		return { next1D(), next1D(), next1D(), next1D() };
+	}
+
 private:
 	uint32_t m_sampleCount;
 	uint32_t m_dimension;

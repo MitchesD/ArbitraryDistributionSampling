@@ -72,6 +72,12 @@ namespace Constants
 
 // number of samples per grid interval, to estimate the integral and local maxima
 uint32_t const intervalSamples = 100;
+// number of samples per axis of 3D grid node, the 3D grid evaluates intervalSamples3D^3 values per node
+uint32_t const intervalSamples3D = 16;
+// number of samples per axis of 4D grid node, the 4D grid evaluates intervalSamples4D^4 values per node
+uint32_t const intervalSamples4D = 8;
+// number of samples per axis of 5D grid node, the 5D grid evaluates intervalSamples5D^5 values per node
+uint32_t const intervalSamples5D = 7;
 // static vector size in grid partitioning
 std::size_t const defaultVectorSize = 2048;
 

@@ -108,8 +108,12 @@ int main(int argc, char** argv)
 
     uint64_t samples = *std::max_element(pre_defined_samples.begin(), pre_defined_samples.end());
 
+    std::string dataDir = defaultDataDirectory();
+
     po::options_description desc("Allowed options");
     desc.add_options()
+        ("data-dir,d", po::value<std::string>(&dataDir),
+         "Directory of the output data files (default: $IMPORTANCE_DATA_DIR, or ./data)")
         ("samples,s", po::value<uint64_t>(&samples)->implicit_value(200000), "Number of samples per test")
         ("iter,i", po::value<uint32_t>(&iterations)->implicit_value(1), "Number of iterations per test")
         ("error,e", po::value<Float>(&error)->implicit_value(0.0f), "Accept samples with error")
@@ -120,6 +124,9 @@ int main(int argc, char** argv)
     po::variables_map vm;
     po::store(po::command_line_parser(argc, argv).options(desc).run(), vm);
     po::notify(vm);
+
+    // prefix of all the data files
+    std::string const dataPrefix = prepareDataDirectory(dataDir);
 
     if (vm.count("advanced"))
     {
@@ -140,19 +147,19 @@ int main(int argc, char** argv)
     TestData data = { .bufferType = bufferType, .samples = samples, .output = "", .error = error,
         .intervals = pre_defined_samples, .iterations = iterations, .nodeCount = 0 };
 
-    data.output = "data/test-" + testName + "-vonmises-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-vonmises-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, VonMisesDistribution, IVonMisesDistribution>(data, F_PI, 2.0f);
 
-    data.output = "data/test-" + testName + "-wrappedcauchy-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-wrappedcauchy-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WrappedCauchyDistribution, IWrappedCauchyDistribution>(data, 0, 0.25f);
 
-    data.output = "data/test-" + testName + "-cardioid-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-cardioid-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, CardioidDistribution, ICardioidDistribution>(data, 0.0f, 0.25f);
 
-    data.output = "data/test-" + testName + "-wrappedexp-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-wrappedexp-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WrappedExponentialDistribution, IWrappedExponentialDistribution>(data, 1.0f);
 

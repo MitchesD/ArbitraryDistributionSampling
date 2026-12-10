@@ -107,8 +107,12 @@ int main(int argc, char** argv)
 
     uint64_t samples = *std::max_element(pre_defined_samples.begin(), pre_defined_samples.end());
 
+    std::string dataDir = defaultDataDirectory();
+
     po::options_description desc("Allowed options");
     desc.add_options()
+        ("data-dir,d", po::value<std::string>(&dataDir),
+         "Directory of the output data files (default: $IMPORTANCE_DATA_DIR, or ./data)")
         //("samples,s", po::value<uint64_t>(&samples)->implicit_value(200000), "Number of samples per test")
         ("iter,i", po::value<uint32_t>(&iterations)->implicit_value(1), "Number of iterations per test")
         ("error,e", po::value<Float>(&error)->implicit_value(0.0f), "Accept samples with error")
@@ -119,6 +123,9 @@ int main(int argc, char** argv)
     po::variables_map vm;
     po::store(po::command_line_parser(argc, argv).options(desc).run(), vm);
     po::notify(vm);
+
+    // prefix of all the data files
+    std::string const dataPrefix = prepareDataDirectory(dataDir);
 
     if (vm.count("advanced"))
     {
@@ -139,35 +146,35 @@ int main(int argc, char** argv)
     TestData data = { .bufferType = bufferType, .samples = samples, .output = "", .error = error,
         .intervals = pre_defined_samples, .iterations = iterations, .nodeCount = 0 };
 
-    /*data.output = "data/test-" + testName + "-cauchy-1-{}-{}.data";
-    data.nodeCount = 10;
+    data.output = dataPrefix + "test-" + testName + "-cauchy-1-{}-{}.data";
+    data.nodeCount = 20;
     test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, 0.5f, 0.5f, -100.0f, 100.0f);
 
-    data.output = "data/test-" + testName + "-cauchy-2-{}-{}.data";
-    data.nodeCount = 10;
+    data.output = dataPrefix + "test-" + testName + "-cauchy-2-{}-{}.data";
+    data.nodeCount = 20;
     test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, -2, 1.0f, -100.0f, 100.0f);
 
-    data.output = "data/test-" + testName + "-cauchy-3-{}-{}.data";
-    data.nodeCount = 10;
+    data.output = dataPrefix + "test-" + testName + "-cauchy-3-{}-{}.data";
+    data.nodeCount = 20;
     test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, 1, 0.3f, -100.0f, 100.0f);
 
-    data.output = "data/test-" + testName + "-cauchy-4-{}-{}.data";
-    data.nodeCount = 10;
-    test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, 0, 2.0f, -100.0f, 100.0f);*/
+    data.output = dataPrefix + "test-" + testName + "-cauchy-4-{}-{}.data";
+    data.nodeCount = 20;
+    test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, 0, 2.0f, -100.0f, 100.0f);
 
-    data.output = "data/test-" + testName + "-weibull-1-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-weibull-1-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WeibullDistribution, IWeibullDistribution>(data, 1.0f, 0.5f, 0.01f, 3);
 
-    data.output = "data/test-" + testName + "-weibull-2-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-weibull-2-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WeibullDistribution, IWeibullDistribution>(data, 2.0f, 1.0f, 0.01f, 3);
 
-    data.output = "data/test-" + testName + "-weibull-3-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-weibull-3-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WeibullDistribution, IWeibullDistribution>(data, 1, 1.5f, 0.01f, 3);
 
-    data.output = "data/test-" + testName + "-weibull-4-{}-{}.data";
+    data.output = dataPrefix + "test-" + testName + "-weibull-4-{}-{}.data";
     data.nodeCount = 10;
     test_distribution<FastLCG, WeibullDistribution, IWeibullDistribution>(data, 1.5f, 4.0f, 0.01f, 3);
 

@@ -19,6 +19,7 @@
 
 #include <shared/config.h>
 #include <glm/glm.hpp>
+#include <shared/vec5.h>
 #include <NTL/GF2X.h>
 #include <array>
 
@@ -93,9 +94,51 @@ public:
         return { next1D(), next1D() };
     }
 
+    glm::vec3 next3D()
+    {
+        return { next1D(), next1D(), next1D() };
+    }
+
+    glm::vec4 next4D()
+    {
+        return { next1D(), next1D(), next1D(), next1D() };
+    }
+
+    glm::vec5 next5D()
+    {
+        return { next1D(), next1D(), next1D(), next1D(), next1D() };
+    }
+
     std::tuple<uint32_t, uint32_t> next2DInt()
     {
         return { next1DInt(), next1DInt() };
+    }
+
+    std::tuple<uint32_t, uint32_t, uint32_t> next3DInt()
+    {
+        uint32_t const a = next1DInt();
+        uint32_t const b = next1DInt();
+        uint32_t const c = next1DInt();
+        return { a, b, c };
+    }
+
+    std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> next4DInt()
+    {
+        uint32_t const a = next1DInt();
+        uint32_t const b = next1DInt();
+        uint32_t const c = next1DInt();
+        uint32_t const d = next1DInt();
+        return { a, b, c, d };
+    }
+
+    std::tuple<uint32_t, uint32_t, uint32_t, uint32_t, uint32_t> next5DInt()
+    {
+        uint32_t const a = next1DInt();
+        uint32_t const b = next1DInt();
+        uint32_t const c = next1DInt();
+        uint32_t const d = next1DInt();
+        uint32_t const e = next1DInt();
+        return { a, b, c, d, e };
     }
 
     void skipN(uint64_t k)

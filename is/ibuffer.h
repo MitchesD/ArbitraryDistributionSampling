@@ -23,10 +23,13 @@
 #include <array>
 #include <deque>
 #include <set>
+#include <stdexcept>
+#include <string>
 #include <fstream>
 #include <execution>
 #include <algorithm>
 #include <shared/config.h>
+#include <shared/distribution.h>
 #include <shared/mapping.h>
 #include <glm/glm.hpp>
 #include <is/range.h>
@@ -37,6 +40,23 @@
 
 namespace Importance
 {
+
+/**
+ * Density of the distribution with respect to the measure in which the grid nodes are sampled.
+ *
+ * Nodes of the spherical grid are sampled uniformly in the angles (theta, phi), while the spherical
+ * distributions are defined with respect to the solid angle, d(omega) = sin(theta) d(theta) d(phi).
+ * The density is therefore multiplied by sin(theta), which is sqrt(1 - z^2) of the unit direction.
+ * Nodes of all the other grids are sampled uniformly in the domain of the distribution.
+ */
+template<class TDistribution, class TDomain>
+Float gridDensity(TDistribution const* distribution, TDomain const& sample)
+{
+    if constexpr (std::is_base_of_v<SphericalDistribution, TDistribution>)
+        return distribution->f(sample) * std::sqrt(std::max(0.0f, 1.0f - sample.z * sample.z));
+    else
+        return distribution->f(sample);
+}
 
 enum BufferType
 {
@@ -75,14 +95,16 @@ public:
     virtual FORCE_INLINE glm::vec3 sample(uint32_t& seq_index, TGenerator* gen)
     {
         BufferUnit skip = chain[seq_index];
+        gen->skipN(2 * skip);
+        glm::vec2 sample = gen->next2D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(2 * skip);
-        glm::vec2 sample = gen->next2D();
         glm::vec3 const sphericalSample = uniformSphereSample(sample);
 
         return glm::normalize(sphericalSample);
@@ -91,42 +113,97 @@ public:
     virtual FORCE_INLINE Float sample1D(uint32_t& seq_index, TGenerator* gen, Float range, Float min)
     {
         BufferUnit skip = chain[seq_index];
+        gen->skipN(skip);
+        Float sample = gen->next1D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(skip);
-        Float sample = gen->next1D();
         return sample * range + min;
     }
 
     virtual FORCE_INLINE glm::vec2 sample2D(uint32_t& seq_index, TGenerator* gen, glm::vec2 range, glm::vec2 min)
     {
         BufferUnit skip = chain[seq_index];
+        gen->skipN(2 * skip);
+        glm::vec2 u = gen->next2D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(2 * skip);
-        glm::vec2 u = gen->next2D();
         return { u.x * range.x + min.x, u.y * range.y + min.y };
+    }
+
+    virtual FORCE_INLINE glm::vec3 sample3D(uint32_t& seq_index, TGenerator* gen, glm::vec3 range, glm::vec3 min)
+    {
+        BufferUnit skip = chain[seq_index];
+        gen->skipN(3 * skip);
+        glm::vec3 u = gen->next3D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return { u.x * range.x + min.x, u.y * range.y + min.y, u.z * range.z + min.z };
+    }
+
+    virtual FORCE_INLINE glm::vec4 sample4D(uint32_t& seq_index, TGenerator* gen, glm::vec4 range, glm::vec4 min)
+    {
+        BufferUnit skip = chain[seq_index];
+        gen->skipN(4 * skip);
+        glm::vec4 u = gen->next4D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return u * range + min;
+    }
+
+    virtual FORCE_INLINE glm::vec5 sample5D(uint32_t& seq_index, TGenerator* gen, glm::vec5 range, glm::vec5 min)
+    {
+        BufferUnit skip = chain[seq_index];
+        gen->skipN(5 * uint64_t(skip));
+        glm::vec5 u = gen->next5D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return u * range + min;
     }
 
     virtual FORCE_INLINE Float sampleCircle(uint32_t& seq_index, TGenerator* gen)
     {
         BufferUnit skip = chain[seq_index];
+        gen->skipN(skip);
+        Float const u = gen->next1D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(skip);
-        return 2.0f * F_PI * gen->next1D();
+        return 2.0f * F_PI * u;
     }
 
     uint64_t evalTotalSkips() const
@@ -401,6 +478,12 @@ BufferUnit constexpr idBitMask = BufferUnit(boxMask << strideBits);
  * CLRS variant
  *
  * This class implements the RS buffer with grid partitioning.
+ * The grid node ID is stored in the upper boxBits of each chain item, the grid is thus limited
+ * to (1 << boxBits) = 4096 nodes, e.g. 16x16x16 for 3D grids, 8x8x8x8 for 4D grids
+ * or 5x5x5x5x5 for 5D grids. The remaining strideBits hold the skip, which is thus limited
+ * to (1 << strideBits) - 1 = 1048575. Both of the limits are checked when the chain is filtered,
+ * as a value out of the range would silently damage the other part of the item.
+ *
  * @tparam TDistribution
  * @tparam TGenerator
  * @tparam TDomain
@@ -435,6 +518,10 @@ public:
         // 2. eval maximal values on intervals - at each grid node
         grid->prepare(distribution);
         uint32_t nodeCount = grid->getNodesCount();
+        if (nodeCount > (1u << boxBits))
+            throw std::length_error("CLRS: the grid has " + std::to_string(nodeCount) + " nodes, at most "
+                                    + std::to_string(1u << boxBits) + " can be addressed");
+
         std::vector<uint32_t> stats;
         stats.resize(nodeCount, 0);
 
@@ -457,7 +544,7 @@ public:
                 total++;
                 Float const r1 = uni_dis(generator);
                 TDomain sample = distribution->domainSample(gen, grid_pair.first);
-                Float value = distribution->f(sample);
+                Float value = gridDensity(distribution, sample);
 
                 if (r1 * node.localMax > value)
                 {
@@ -472,6 +559,9 @@ public:
                 maxRejected = std::max(maxRejected, currentStep);
                 // currentStep must be representable with 10 bits
                 ASSERT_MESSAGE(currentStep < (1 << strideBits), currentStep);
+                if (currentStep >= (1u << strideBits))
+                    throw std::overflow_error("CLRS: skip " + std::to_string(currentStep) + " does not fit into "
+                                              + std::to_string(strideBits) + " bits, use a finer grid");
                 currentStep |= shifted_id;
                 this->chain.emplace_back(static_cast<BufferUnit>(currentStep));
                 totalAccepted++;
@@ -500,14 +590,16 @@ public:
         GridRange range = grid->getNodeGridRange(nodeId);
         RangeVector r = std::get<RangeVector>(range);
 
+        gen->skipN(2 * skip);
+        glm::vec2 sample = gen->next2D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(2 * skip);
-        glm::vec2 sample = gen->next2D();
         Float theta = (r.max.y - r.min.y) * sample[0] + r.min.y;
         ASSERT_MESSAGE(theta >= r.min.y && theta <= r.max.y, theta);
         Float cosTheta = std::cos(theta);
@@ -529,14 +621,16 @@ public:
         GridRange gr = grid->getNodeGridRange(nodeId);
         RangeScalar r = std::get<RangeScalar>(gr);
 
+        gen->skipN(skip);
+        Float sample = gen->next1D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(skip);
-        Float sample = gen->next1D();
         return sample * (r.max - r.min) + r.min;
     }
 
@@ -551,15 +645,91 @@ public:
         GridRange gr = grid->getNodeGridRange(nodeId);
         RangeVector r = std::get<RangeVector>(gr);
 
+        gen->skipN(2 * skip);
+        glm::vec2 u = gen->next2D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(2 * skip);
-        glm::vec2 u = gen->next2D();
         return { u.x * (r.max.x - r.min.x) + r.min.x, u.y * (r.max.y - r.min.y) + r.min.y };
+    }
+
+    FORCE_INLINE glm::vec3 sample3D(uint32_t& seq_index, TGenerator* gen, glm::vec3 /*range*/, glm::vec3 /*min*/) override
+    {
+        BufferUnit holder = this->chain[seq_index];
+
+        BufferUnit const skip = (holder & bitMask);
+
+        // map nodeId to new "range" and "min"
+        BufferUnit const nodeId = ((holder & idBitMask) >> strideBits);
+        GridRange gr = grid->getNodeGridRange(nodeId);
+        RangeVector3 r = std::get<RangeVector3>(gr);
+
+        gen->skipN(3 * skip);
+        glm::vec3 u = gen->next3D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return { u.x * (r.max.x - r.min.x) + r.min.x,
+                 u.y * (r.max.y - r.min.y) + r.min.y,
+                 u.z * (r.max.z - r.min.z) + r.min.z };
+    }
+
+    FORCE_INLINE glm::vec4 sample4D(uint32_t& seq_index, TGenerator* gen, glm::vec4 /*range*/, glm::vec4 /*min*/) override
+    {
+        BufferUnit holder = this->chain[seq_index];
+
+        BufferUnit const skip = (holder & bitMask);
+
+        // map nodeId to new "range" and "min"
+        BufferUnit const nodeId = ((holder & idBitMask) >> strideBits);
+        GridRange gr = grid->getNodeGridRange(nodeId);
+        RangeVector4 r = std::get<RangeVector4>(gr);
+
+        gen->skipN(4 * skip);
+        glm::vec4 u = gen->next4D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return u * (r.max - r.min) + r.min;
+    }
+
+    FORCE_INLINE glm::vec5 sample5D(uint32_t& seq_index, TGenerator* gen, glm::vec5 /*range*/, glm::vec5 /*min*/) override
+    {
+        BufferUnit holder = this->chain[seq_index];
+
+        BufferUnit const skip = (holder & bitMask);
+
+        // map nodeId to new "range" and "min"
+        BufferUnit const nodeId = ((holder & idBitMask) >> strideBits);
+        GridRange gr = grid->getNodeGridRange(nodeId);
+        RangeVector5 r = std::get<RangeVector5>(gr);
+
+        gen->skipN(5 * uint64_t(skip));
+        glm::vec5 u = gen->next5D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        return u * (r.max - r.min) + r.min;
     }
 
     FORCE_INLINE Float sampleCircle(uint32_t& seq_index, TGenerator* gen) override
@@ -573,14 +743,17 @@ public:
         GridRange gr = grid->getNodeGridRange(nodeId);
         RangeScalar range = std::get<RangeScalar>(gr);
 
+        gen->skipN(skip);
+        Float const u = gen->next1D();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(skip);
-        return gen->next1D() * (range.max - range.min) + range.min;
+        return u * (range.max - range.min) + range.min;
     }
 
     uint64_t getSkipsUpToIndex(uint32_t seq_index) const override
@@ -653,7 +826,7 @@ public:
 
             auto [sample, localMax] = generateSample(distribution, gen);
 
-            Float value = distribution->f(sample);
+            Float value = gridDensity(distribution, sample);
             if (r1 * localMax > value)
             {
                 currentStep++;
@@ -687,14 +860,16 @@ public:
     {
         BufferUnit skip = this->chain[seq_index];
 
+        gen->skipN(2 * skip);
+        auto [top, bottom] = gen->next2DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(2 * skip);
-        auto [top, bottom] = gen->next2DInt();
         Float const left = ((top & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
         Float const right = (top & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
 
@@ -705,7 +880,7 @@ public:
         ASSERT_MESSAGE(!(theta < r.min.y && theta > r.max.y), theta << " " << r.min.y << " " << r.max.y);
         Float cosTheta = std::cos(theta);
         Float sinTheta = std::sin(theta);
-        Float phi = (bottom * INV_UINT63_MAX) * (r.max.x - r.min.x) + r.min.x;
+        Float phi = Float(bottom * INV_UINT63_MAX) * (r.max.x - r.min.x) + r.min.x;
         ASSERT_MESSAGE(phi >= r.min.x && phi <= r.max.x, phi);
 
         return { sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta };
@@ -715,14 +890,16 @@ public:
     {
         BufferUnit skip = this->chain[seq_index];
 
+        gen->skipN(skip);
+        uint64_t sample = gen->next1DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
-        gen->skipN(skip);
-        uint64_t sample = gen->next1DInt();
         Float const left = ((sample & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
         Float const right = (sample & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
 
@@ -737,33 +914,111 @@ public:
     {
         BufferUnit skip = this->chain[seq_index];
 
+        gen->skipN(2 * skip);
+        auto [top, bottom] = gen->next2DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
-        gen->skipN(2 * skip);
-        auto [top, bottom] = gen->next2DInt();
+
         Float const left = ((top & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
         Float const right = (top & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
 
         auto grid_pair = grid->sampleNode(left);
         RangeVector r = std::get<RangeVector>(grid_pair.first);
 
-        return { right * (r.max.x - r.min.x) + r.min.x, (bottom * INV_UINT63_MAX) * (r.max.y - r.min.y) + r.min.y };
+        return { right * (r.max.x - r.min.x) + r.min.x, Float(bottom * INV_UINT63_MAX) * (r.max.y - r.min.y) + r.min.y };
     }
 
-    FORCE_INLINE Float sampleCircle(uint32_t& seq_index, TGenerator* gen) override
+    FORCE_INLINE glm::vec3 sample3D(uint32_t& seq_index, TGenerator* gen, glm::vec3 /*range*/, glm::vec3 /*min*/) override
     {
         BufferUnit skip = this->chain[seq_index];
+
+        gen->skipN(3 * skip);
+        auto [first, second, third] = gen->next3DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
         if (++seq_index >= this->chain.size())
         {
             gen->reset();
             seq_index = 0;
         }
 
+        Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+        Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+        auto grid_pair = grid->sampleNode(left);
+        RangeVector3 r = std::get<RangeVector3>(grid_pair.first);
+
+        return { right * (r.max.x - r.min.x) + r.min.x,
+                 Float(second * INV_UINT63_MAX) * (r.max.y - r.min.y) + r.min.y,
+                 Float(third * INV_UINT63_MAX) * (r.max.z - r.min.z) + r.min.z };
+    }
+
+    FORCE_INLINE glm::vec4 sample4D(uint32_t& seq_index, TGenerator* gen, glm::vec4 /*range*/, glm::vec4 /*min*/) override
+    {
+        BufferUnit skip = this->chain[seq_index];
+
+        gen->skipN(4 * skip);
+        auto [first, second, third, fourth] = gen->next4DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+        Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+        auto grid_pair = grid->sampleNode(left);
+        RangeVector4 r = std::get<RangeVector4>(grid_pair.first);
+
+        glm::vec4 const u(right, second * INV_UINT63_MAX, third * INV_UINT63_MAX, fourth * INV_UINT63_MAX);
+        return u * (r.max - r.min) + r.min;
+    }
+
+    FORCE_INLINE glm::vec5 sample5D(uint32_t& seq_index, TGenerator* gen, glm::vec5 /*range*/, glm::vec5 /*min*/) override
+    {
+        BufferUnit skip = this->chain[seq_index];
+
+        gen->skipN(5 * uint64_t(skip));
+        auto [first, second, third, fourth, fifth] = gen->next5DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
+        Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+        Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+        auto grid_pair = grid->sampleNode(left);
+        RangeVector5 r = std::get<RangeVector5>(grid_pair.first);
+
+        glm::vec5 const u(right, second * INV_UINT63_MAX, third * INV_UINT63_MAX, fourth * INV_UINT63_MAX, fifth * INV_UINT63_MAX);
+        return u * (r.max - r.min) + r.min;
+    }
+
+    FORCE_INLINE Float sampleCircle(uint32_t& seq_index, TGenerator* gen) override
+    {
+        BufferUnit skip = this->chain[seq_index];
         gen->skipN(skip);
         uint64_t sample = gen->next1DInt();
+
+        // wrap around only after the sample is drawn, so that the last skip is applied to the current sequence
+        if (++seq_index >= this->chain.size())
+        {
+            gen->reset();
+            seq_index = 0;
+        }
+
         Float const left = ((sample & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
         Float const right = (sample & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
 
@@ -795,6 +1050,54 @@ private:
 
             // 3b. sample value in range, reject or accept, remember current skip step in grid node
             return std::make_tuple(distribution->domainSample(right, grid_pair.first), node.localMax);
+        }
+        else if constexpr (std::is_base_of_v<Distribution3D, TDistribution>)
+        {
+            // 3a. select grid node with upper 32-bits of first element, the lower 32-bits are used for x coordinate
+            auto [first, second, third] = gen->next3DInt();
+            Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+            Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+            auto grid_pair = grid->sampleNode(left);
+            auto node = grid_pair.second;
+
+            ++stats[node.id];
+
+            // 3b. sample value in range, reject or accept, remember current skip step in grid node
+            return std::make_tuple(distribution->domainSample(glm::vec3(right, second * INV_UINT63_MAX, third * INV_UINT63_MAX),
+                                                              grid_pair.first), node.localMax);
+        }
+        else if constexpr (std::is_base_of_v<Distribution4D, TDistribution>)
+        {
+            // 3a. select grid node with upper 32-bits of first element, the lower 32-bits are used for x coordinate
+            auto [first, second, third, fourth] = gen->next4DInt();
+            Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+            Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+            auto grid_pair = grid->sampleNode(left);
+            auto node = grid_pair.second;
+
+            ++stats[node.id];
+
+            // 3b. sample value in range, reject or accept, remember current skip step in grid node
+            glm::vec4 const u(right, second * INV_UINT63_MAX, third * INV_UINT63_MAX, fourth * INV_UINT63_MAX);
+            return std::make_tuple(distribution->domainSample(u, grid_pair.first), node.localMax);
+        }
+        else if constexpr (std::is_base_of_v<Distribution5D, TDistribution>)
+        {
+            // 3a. select grid node with upper 32-bits of first element, the lower 32-bits are used for x coordinate
+            auto [first, second, third, fourth, fifth] = gen->next5DInt();
+            Float const left = ((first & 0x7FFFFFFF00000000u) >> 32u) * INV_UINT31_MAX;
+            Float const right = (first & 0xFFFFFFFFu) * INV_UNSIGNED_RAND_MAX;
+
+            auto grid_pair = grid->sampleNode(left);
+            auto node = grid_pair.second;
+
+            ++stats[node.id];
+
+            // 3b. sample value in range, reject or accept, remember current skip step in grid node
+            glm::vec5 const u(right, second * INV_UINT63_MAX, third * INV_UINT63_MAX, fourth * INV_UINT63_MAX, fifth * INV_UINT63_MAX);
+            return std::make_tuple(distribution->domainSample(u, grid_pair.first), node.localMax);
         }
         else if constexpr (std::is_same_v<TDomain, glm::vec3> || std::is_same_v<TDomain, glm::vec2>)
         {

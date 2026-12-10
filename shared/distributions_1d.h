@@ -415,7 +415,7 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
-private:
+public:
     uint32_t seq_id;
 };
 
@@ -452,7 +452,7 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
-private:
+public:
     uint32_t seq_id;
 };
 
@@ -471,7 +471,8 @@ public:
 
     Float max() const final
     {
-        return f(m + s / std::pow(alpha, 1.0f / alpha));
+        // mode of the Frechet distribution
+        return f(m + s * std::pow(alpha / (1.0f + alpha), 1.0f / alpha));
     }
 
 private:
@@ -492,7 +493,7 @@ public:
         return buffer->sample1D(seq_id, gen, x_range, x_min);
     }
 
-private:
+public:
     uint32_t seq_id;
 };
 

@@ -1,5 +1,5 @@
 CMAKE_MINIMUM_REQUIRED(VERSION 3.5)
-PROJECT(importance_distributions LANGUAGES CXX CUDA VERSION 0.2.0)
+PROJECT(importance_distributions LANGUAGES CXX VERSION 0.2.0)
 
 SET(CMAKE_DEBUG_POSTFIX "d" CACHE STRING "add a postfix, usually d on windows")
 SET(CMAKE_RELEASE_POSTFIX "" CACHE STRING "add a postfix, usually empty on windows")
@@ -51,6 +51,7 @@ set(HEADERS_SHARED
     shared/fast_float.h
     shared/mapping.h
     shared/mixture_distributions.h
+    shared/multi_distributions.h
     shared/spherical_distributions.h
     shared/stb_image.h
     shared/stb_image_write.h
@@ -59,7 +60,8 @@ set(HEADERS_SHARED
     shared/sobolseq.h
 )
 
-SET(HEADERS ${HEADERS_IS} ${HEADERS_GENERATORS} ${HEADERS_SHARED})
+
+set(HEADERS ${HEADERS_IS} ${HEADERS_GENERATORS} ${HEADERS_SHARED})
 
 ADD_LIBRARY(${PROJECT_NAME} ${SOURCES} ${HEADERS})
 ADD_LIBRARY(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})

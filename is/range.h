@@ -19,6 +19,9 @@
 
 #include <shared/config.h>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+#include <shared/vec5.h>
 #include <variant>
 
 namespace Importance
@@ -36,7 +39,25 @@ struct RangeVector
     glm::vec2 max;
 };
 
-using GridRange = std::variant<RangeScalar, RangeVector>;
+struct RangeVector3
+{
+    glm::vec3 min;
+    glm::vec3 max;
+};
+
+struct RangeVector4
+{
+    glm::vec4 min;
+    glm::vec4 max;
+};
+
+struct RangeVector5
+{
+    glm::vec5 min;
+    glm::vec5 max;
+};
+
+using GridRange = std::variant<RangeScalar, RangeVector, RangeVector3, RangeVector4, RangeVector5>;
 
 } // namespace Importance
 

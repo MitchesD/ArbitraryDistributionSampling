@@ -1,19 +1,7 @@
 # Fast and Robust Arbitrary Distribution Sampling
+This repository contains the implementation of the methods described in the paper "Fast and Robust Arbitrary Distribution Sampling" by Michal Vlnas et al. The methods are based on rejection sampling and are designed to efficiently sample from arbitrary distributions in multiple dimensions.
 
-## Abstract
-This paper proposes a novel, fast and precise sampling algorithm for arbitrary n-dimensional probability distributions.
-State-of-the-art methods that can be used for general distributions are usually inefficient and fast methods are restricted typically to 1D or transformed distributins.
-The proposed algorithm requires only probability density function and therefore is not limited to subset of distributions for which the cumulative distribution function and its inverse is known.
-The proposed algorithm is faster at least 4$\times$ than any of common methods which are usable on general distributions.
-Its precision and fitting to the desired distribution is comparable to the state-of-the-art and satisfy the statistical tests with typical errors less than 1\%.
-The main idea is based on skipping unfitting samples from a uniform pseudo-random number generator to make it proportional to the sampled probability density.
-The function is split into regions where each part utilizes a domain-limited rejection sampling that filters out unimportant states and counts the number of skips and stores them into a structure called a skipping sequence.
-Skipping utilizes a compact precomputed acceleration structure, represented as an N-D grid.
-The sampling from such a moderated generator selects the cell of the grid and jumps ahead a few states, according to a skipping sequence.
-The skipping sequence can be computed just once, effectively stored on a drive and re-used whenever afterward.
-The presented solution can be used in several graphical applications, as discussed in this paper.
-
-# Authors
+## Authors
 ### Michal Vlnas<sup>1</sup>
 * ivlnas@fit.vutbr.cz
 

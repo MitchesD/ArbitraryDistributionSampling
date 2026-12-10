@@ -18,7 +18,11 @@
 #define IMPORTANCE_TEST_SETUP_H__
 
 #include <is/ibuffer.h>
+#include <cstdlib>
+#include <filesystem>
 #include <iomanip>
+#include <iostream>
+#include <string>
 #include <generators/lcg.h>
 #include <generators/xorshift.h>
 #include <shared/distributions_1d.h>
@@ -28,6 +32,37 @@ namespace Importance
 {
 
 #define MSG_LENGTH 100
+
+/**
+ * Default directory of the generated data files: value of the IMPORTANCE_DATA_DIR
+ * environment variable, or "data" in the current working directory when it is not set
+ */
+inline std::string defaultDataDirectory()
+{
+    char const* env = std::getenv("IMPORTANCE_DATA_DIR");
+    return env != nullptr && *env != '\0' ? std::string(env) : std::string("data");
+}
+
+/**
+ * Creates the directory of the data files, terminates the application when it is not possible
+ * @return path of the directory including the trailing separator, i.e. prefix of the data file names
+ */
+inline std::string prepareDataDirectory(std::string const& directory)
+{
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error || !std::filesystem::is_directory(directory))
+    {
+        std::cerr << "Cannot create data directory '" << directory << "'";
+        if (error)
+            std::cerr << ": " << error.message();
+        std::cerr << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+
+    std::cout << "Data directory: " << std::filesystem::absolute(directory).string() << std::endl;
+    return (std::filesystem::path(directory) / "").string();
+}
 
 template<typename TGen, typename TBase, typename TDomain, typename TGrid = AbstractGrid<TBase, Constants::defaultVectorSize>>
 class TestFactory

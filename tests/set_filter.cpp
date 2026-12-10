@@ -99,8 +99,12 @@ int main(int argc, char** argv)
 
     uint64_t samples = *std::max_element(pre_defined_samples.begin(), pre_defined_samples.end());
 
+    std::string dataDir = defaultDataDirectory();
+
     po::options_description desc("Allowed options");
     desc.add_options()
+        ("data-dir,d", po::value<std::string>(&dataDir),
+         "Directory of the output data files (default: $IMPORTANCE_DATA_DIR, or ./data)")
         ("samples,s", po::value<uint64_t>(&samples)->implicit_value(2000), "Number of samples per test")
         ("iter,i", po::value<uint32_t>(&iterations)->implicit_value(1), "Number of iterations per test");
 
@@ -108,34 +112,37 @@ int main(int argc, char** argv)
     po::store(po::command_line_parser(argc, argv).options(desc).run(), vm);
     po::notify(vm);
 
+    // prefix of all the data files
+    std::string const dataPrefix = prepareDataDirectory(dataDir);
+
     TestData data = { .samples = samples, .batch_size = 0, .output = "",
                       .intervals = pre_defined_samples, .iterations = iterations };
 
-    data.output = "data/test-set-normal-{}-{}.data";
+    data.output = dataPrefix + "test-set-normal-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(5.58f * samples));
     test_distribution<FastLCG, NormalDistribution, INormalDistribution>(data, 0.0f, 1, -7, 7);
 
-    data.output = "data/test-set-gumbel-{}-{}.data";
+    data.output = dataPrefix + "test-set-gumbel-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(8.585f * samples));
     test_distribution<FastLCG, GumbelDistribution, IGumbelDistribution>(data, 1.5f, 3.0f, -20, 50);
 
-    data.output = "data/test-set-logistic-{}-{}.data";
+    data.output = dataPrefix + "test-set-logistic-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(7.503f * samples));
     test_distribution<FastLCG, LogisticDistribution, ILogisticDistribution>(data, 2.0f, 1.0f, -10, 20);
 
-    data.output = "data/test-set-exponential-{}-{}.data";
+    data.output = dataPrefix + "test-set-exponential-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(10.5f * samples));
     test_distribution<FastLCG, ExponentialDistribution, IExponentialDistribution>(data, 1.5f, 0, 7);
 
-    data.output = "data/test-set-cauchy-{}-{}.data";
+    data.output = dataPrefix + "test-set-cauchy-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(64.067f * samples));
     test_distribution<FastLCG, CauchyDistribution, ICauchyDistribution>(data, 0, 1.0f, -100, 100);
 
-    data.output = "data/test-set-weibull-{}-{}.data";
+    data.output = dataPrefix + "test-set-weibull-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(37.606f * samples));
     test_distribution<FastLCG, WeibullDistribution, IWeibullDistribution>(data, 1, 5.f, 0.01f, 20);
 
-    data.output = "data/test-set-sech-{}-{}.data";
+    data.output = dataPrefix + "test-set-sech-{}-{}.data";
     data.batch_size = static_cast<uint64_t>(std::round(6.005f * samples));
     test_distribution<FastLCG, HyperbolicSecantDistribution, IHyperbolicSecantDistribution>(data, -6, 6);
 

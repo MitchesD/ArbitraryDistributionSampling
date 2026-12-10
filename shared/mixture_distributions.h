@@ -30,7 +30,10 @@ public:
     GaussianMixtureModel(std::vector<glm::vec2> muVec_, std::vector<glm::vec2> siVec_, std::vector<Float> roVec_,
                          std::vector<Float> mixVec_, glm::vec2 min_, glm::vec2 max_)
                          : Distribution2D(min_, max_), mu(std::move(muVec_)), si(std::move(siVec_)),
-                         ro(std::move(roVec_)), mix(std::move(mixVec_)) { }
+                         ro(std::move(roVec_)), mix(std::move(mixVec_))
+    {
+        maxValue = searchMaximum([this](glm::vec2 const& x) { return f(x); }, mu, si, min, maxDomain);
+    }
 
     [[nodiscard]] Float f(glm::vec2 const& x) const final
     {
@@ -41,9 +44,12 @@ public:
         return value;
     }
 
+    /**
+     * Numerical maximum over the domain, see searchMaximum
+     */
     Float max() const override
     {
-        return 0.0f;
+        return maxValue;
     }
 
 private:
@@ -62,6 +68,7 @@ private:
     std::vector<glm::vec2> si;
     std::vector<Float> ro;
     std::vector<Float> mix;
+    Float maxValue = 0.0f;
 };
 
 template<class TGenerator>
